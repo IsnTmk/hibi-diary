@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+.idea/
+*.iml
+.flutter-plugins*
+server.log
+build_web.log
