@@ -83,7 +83,7 @@ class DriveService extends ChangeNotifier {
         }
       }
     } catch (e) {
-      lastError = e.toString();
+      lastError = _friendly(e);
     }
     notifyListeners();
     return account != null;
@@ -327,6 +327,12 @@ class DriveService extends ChangeNotifier {
     final s = e.toString();
     if (s.contains('popup_closed') || s.contains('sign_in_canceled')) return 'ログインがキャンセルされました';
     if (s.contains('network_error') || s.contains('SocketException')) return 'ネットワークに接続できません';
+    if (s.contains('ApiException: 10') || s.contains('DEVELOPER_ERROR')) {
+      return 'Googleログインの設定エラー(code 10)。Google Cloud ConsoleのOAuthクライアントに、このアプリのパッケージ名とSHA-1が登録されていません。';
+    }
+    if (s.contains('ApiException: 12501') || s.contains('ApiException: 12500')) {
+      return 'Googleログインがキャンセルまたは失敗しました(12500/12501)。OAuth同意画面にテストユーザーとして自分のアカウントを追加しているか確認してください。';
+    }
     if (s.contains('ApiRequestError') || s.contains('401') || s.contains('403')) {
       return 'Googleドライブの認証エラー。設定からログインし直してください。($s)';
     }
