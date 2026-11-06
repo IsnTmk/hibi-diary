@@ -25,6 +25,17 @@ class FileBackend {
   Future<void> write(String name, Uint8List bytes) =>
       File(pathFor(name)).writeAsBytes(bytes, flush: true);
 
+  /// Move an existing file into the store (no extra copy in memory).
+  Future<void> moveFrom(String srcPath, String name) async {
+    final dst = pathFor(name);
+    try {
+      await File(srcPath).rename(dst);
+    } on FileSystemException {
+      await File(srcPath).copy(dst);
+      await File(srcPath).delete();
+    }
+  }
+
   Future<void> delete(String name) async {
     final f = File(pathFor(name));
     if (await f.exists()) await f.delete();

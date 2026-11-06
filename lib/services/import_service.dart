@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import '../models/diary_entry.dart';
 import 'diary_repository.dart';
 import 'image_store.dart';
+import '../util/zip_io.dart';
 
 /// Imports a migration pack (zip) created from 「日常 - MY日記帳」 exports, or a
 /// backup zip exported by this app.
@@ -14,6 +15,29 @@ import 'image_store.dart';
 ///   entries.json   { "entries": [ {id, dt, title, body, images:[...] }, ... ] }
 ///   images/*.jpg
 class ImportService {
+  /// Android/iOS: stream the zip from its path so a 200MB pack does not need to
+  /// fit in memory.
+  static Future<ImportResult> importZipFromPath(
+    String path,
+    DiaryRepository repo, {
+    void Function(String msg, double progress)? onProgress,
+  }) async {
+    onProgress?.call('zipを読み込み中…', 0.02);
+    var written = 0;
+    final jsonBytes = await streamImportZip(path, (name, tmpPath) async {
+      if (await ImageStore.instance.exists(name)) return;
+      await ImageStore.instance.moveFrom(tmpPath, name);
+      written++;
+    }, onProgress);
+    if (jsonBytes == null) throw Exception('zip内に entries.json が見つかりません');
+    onProgress?.call('日記を保存中…', 0.95);
+    final json = jsonDecode(utf8.decode(jsonBytes)) as Map<String, dynamic>;
+    final entries = (json['entries'] as List).cast<Map<String, dynamic>>().map(DiaryEntry.fromJson).toList();
+    final changed = await repo.putAll(entries);
+    onProgress?.call('完了', 1);
+    return ImportResult(entries: entries.length, changed: changed, images: written);
+  }
+
   static Future<ImportResult> importZip(
     Uint8List zipBytes,
     DiaryRepository repo, {
@@ -55,6 +79,22 @@ class ImportService {
     final changed = await repo.putAll(entries);
     onProgress?.call('完了', 1);
     return ImportResult(entries: entries.length, changed: changed, images: written);
+  }
+
+  /// Native: stream a zip to [outPath] without holding images in memory.
+  static Future<void> exportZipToFile(String outPath, DiaryRepository repo, {void Function(String)? onProgress}) async {
+    final data = {
+      'app': 'hibi_diary',
+      'version': 1,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'entries': repo.entries.map((e) => e.toJson()).toList(),
+    };
+    final names = <String>{};
+    for (final e in repo.entries) {
+      names.addAll(e.images);
+    }
+    await streamExportZip(outPath, utf8.encode(const JsonEncoder.withIndent(' ').convert(data)),
+        names.map(ImageStore.instance.pathFor), onProgress);
   }
 
   /// Build a zip (entries.json + images) for a full local export / sharing.

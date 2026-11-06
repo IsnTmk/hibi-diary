@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,7 +11,6 @@ import '../services/diary_repository.dart';
 import '../services/drive_service.dart';
 import '../services/import_service.dart';
 import '../theme.dart';
-import '../util/file_io.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -34,30 +34,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _importZip() async {
     final repo = context.read<DiaryRepository>();
     final drive = context.read<DriveService>();
-    final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], withData: true);
+    FilePickerResult? res;
+    try {
+      res = await FilePicker.pickFiles(
+        type: FileType.any,
+        withData: kIsWeb, // on Android: only the path, never load 200MB into memory
+        withReadStream: false,
+      );
+    } catch (e) {
+      _snack('ファイル選択に失敗しました: $e', error: true);
+      return;
+    }
     if (res == null || res.files.isEmpty) return;
     final f = res.files.first;
-    Uint8List? bytes = f.bytes;
-    if (bytes == null && !kIsWeb && f.path != null) {
-      try {
-        bytes = await readFileBytes(f.path!);
-      } catch (e) {
-        _snack('ファイルを読み込めませんでした: $e', error: true);
-        return;
-      }
-    }
-    if (bytes == null) {
-      _snack('ファイルを読み込めませんでした', error: true);
+    if (!f.name.toLowerCase().endsWith('.zip')) {
+      _snack('zipファイルを選んでください', error: true);
       return;
     }
     setState(() => _progress = '取り込み中…');
     try {
-      final r = await ImportService.importZip(bytes, repo, onProgress: (m, p) {
-        if (mounted) setState(() => _progress = m);
-      });
+      ImportResult r;
+      if (!kIsWeb && f.path != null) {
+        r = await ImportService.importZipFromPath(f.path!, repo, onProgress: (m, p) {
+          if (mounted) setState(() => _progress = m);
+        });
+      } else if (f.bytes != null) {
+        r = await ImportService.importZip(f.bytes!, repo, onProgress: (m, p) {
+          if (mounted) setState(() => _progress = m);
+        });
+      } else {
+        throw Exception('ファイルを読み込めませんでした');
+      }
       _snack('${r.entries}件の日記（新規/更新 ${r.changed}件）、写真${r.images}枚を取り込みました');
       drive.onEntrySaved(repo);
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('import failed: $e\n$st');
       _snack('取り込みに失敗しました: $e', error: true);
     } finally {
       if (mounted) setState(() => _progress = null);
@@ -68,11 +79,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final repo = context.read<DiaryRepository>();
     setState(() => _progress = 'エクスポート中…');
     try {
-      final bytes = await ImportService.exportZip(repo, onProgress: (m) {
-        if (mounted) setState(() => _progress = m);
-      });
       final name = 'hibi_diary_backup_${DateTime.now().toIso8601String().substring(0, 10)}.zip';
-      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, name: name, mimeType: 'application/zip')], fileNameOverrides: [name]));
+      if (kIsWeb) {
+        final bytes = await ImportService.exportZip(repo, onProgress: (m) {
+          if (mounted) setState(() => _progress = m);
+        });
+        await SharePlus.instance.share(ShareParams(files: [XFile.fromData(bytes, name: name, mimeType: 'application/zip')], fileNameOverrides: [name]));
+      } else {
+        final dir = await getTemporaryDirectory();
+        final path = '${dir.path}/$name';
+        await ImportService.exportZipToFile(path, repo, onProgress: (m) {
+          if (mounted) setState(() => _progress = m);
+        });
+        if (mounted) setState(() => _progress = null);
+        await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/zip', name: name)]));
+      }
     } catch (e) {
       _snack('エクスポートに失敗しました: $e', error: true);
     } finally {

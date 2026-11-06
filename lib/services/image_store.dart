@@ -22,6 +22,9 @@ class ImageStore {
     }
   }
 
+  /// Native only: absolute path of a stored image.
+  String pathFor(String name) => _files.pathFor(name);
+
   Future<bool> exists(String name) async {
     if (kIsWeb) return _box!.containsKey(name);
     return _files.exists(name);
@@ -45,6 +48,12 @@ class ImageStore {
       await _files.write(name, bytes);
     }
     _memCache.remove(name);
+  }
+
+  /// Native only: move a file on disk into the store.
+  Future<void> moveFrom(String srcPath, String name) async {
+    _memCache.remove(name);
+    await _files.moveFrom(srcPath, name);
   }
 
   Future<void> delete(String name) async {
