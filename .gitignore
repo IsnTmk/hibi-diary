@@ -5,3 +5,4 @@ build/
 .flutter-plugins*
 server.log
 build_web.log
+*.zip
