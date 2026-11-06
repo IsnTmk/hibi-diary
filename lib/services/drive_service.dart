@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -10,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/diary_entry.dart';
 import 'diary_repository.dart';
+import 'gsi_http_client.dart';
 import 'image_store.dart';
 
 /// Google Drive backup.
@@ -101,8 +101,8 @@ class DriveService extends ChangeNotifier {
 
   Future<drive.DriveApi> _client() async {
     if (_api != null) return _api!;
-    final http.Client? c = await _gsi.authenticatedClient();
-    if (c == null) throw Exception('Googleにログインしていません');
+    if (account == null) throw Exception('Googleにログインしていません');
+    final http.Client c = GsiHttpClient(_gsi);
     _api = drive.DriveApi(c);
     return _api!;
   }
@@ -332,6 +332,9 @@ class DriveService extends ChangeNotifier {
     }
     if (s.contains('ApiException: 12501') || s.contains('ApiException: 12500')) {
       return 'Googleログインがキャンセルまたは失敗しました(12500/12501)。OAuth同意画面にテストユーザーとして自分のアカウントを追加しているか確認してください。';
+    }
+    if (s.contains('invalid_token') || s.contains('Access was denied')) {
+      return 'Googleの認証が期限切れになりました。もう一度「今すぐバックアップ」を押してください(続きから再開します)。';
     }
     if (s.contains('ApiRequestError') || s.contains('401') || s.contains('403')) {
       return 'Googleドライブの認証エラー。設定からログインし直してください。($s)';
