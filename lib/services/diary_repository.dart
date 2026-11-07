@@ -92,6 +92,22 @@ class DiaryRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tags ordered by most recent use (entry dateTime), with usage counts.
+  List<({String tag, int count, DateTime lastUsed})> recentTags() {
+    final last = <String, DateTime>{};
+    final count = <String, int>{};
+    for (final e in _entries) {
+      for (final t in e.tags) {
+        count[t] = (count[t] ?? 0) + 1;
+        final cur = last[t];
+        if (cur == null || e.dateTime.isAfter(cur)) last[t] = e.dateTime;
+      }
+    }
+    final list = last.keys.map((t) => (tag: t, count: count[t]!, lastUsed: last[t]!)).toList();
+    list.sort((a, b) => b.lastUsed.compareTo(a.lastUsed));
+    return list;
+  }
+
   Map<String, int> tagCounts() {
     final m = <String, int>{};
     for (final e in _entries) {

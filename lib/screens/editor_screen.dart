@@ -86,14 +86,44 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  void _insertTag() {
+  void _insertText(String insert) {
     final text = _body.text;
     final sel = _body.selection;
-    final pos = sel.isValid ? sel.start : text.length;
-    final insert = (pos > 0 && text[pos - 1] != '\n' && text[pos - 1] != ' ') ? ' #' : '#';
-    _body.text = text.replaceRange(pos, sel.isValid ? sel.end : pos, insert);
-    _body.selection = TextSelection.collapsed(offset: pos + insert.length);
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    var prefix = '';
+    if (start > 0 && text[start - 1] != '\n' && text[start - 1] != ' ' && text[start - 1] != '　') prefix = ' ';
+    var suffix = '';
+    if (end >= text.length || (text[end] != '\n' && text[end] != ' ')) suffix = ' ';
+    final ins = '$prefix$insert$suffix';
+    _body.text = text.replaceRange(start, end, ins);
+    _body.selection = TextSelection.collapsed(offset: start + ins.length);
     _bodyFocus.requestFocus();
+  }
+
+  Future<void> _insertTag() async {
+    final repo = context.read<DiaryRepository>();
+    // tags already in the draft go last so new ones are easy to reach
+    final inDraft = DiaryEntry.tagRegExp.allMatches('${_title.text}\n${_body.text}').map((m) => m.group(1)!).toSet();
+    final tags = repo.recentTags();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) => _TagPickerSheet(tags: tags, inDraft: inDraft),
+    );
+    if (!mounted) return;
+    if (picked == null) return;
+    _insertText(picked.isEmpty ? '#' : '#$picked');
+    if (picked.isEmpty) {
+      // move cursor right after '#', before the trailing space
+      final off = _body.selection.baseOffset;
+      if (off > 0 && _body.text[off - 1] == ' ') {
+        _body.selection = TextSelection.collapsed(offset: off - 1);
+      }
+    }
+    setState(() => _dirty = true);
   }
 
   Future<void> _save() async {
@@ -261,6 +291,112 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TagPickerSheet extends StatefulWidget {
+  final List<({String tag, int count, DateTime lastUsed})> tags;
+  final Set<String> inDraft;
+  const _TagPickerSheet({required this.tags, required this.inDraft});
+
+  @override
+  State<_TagPickerSheet> createState() => _TagPickerSheetState();
+}
+
+class _TagPickerSheetState extends State<_TagPickerSheet> {
+  final _filter = TextEditingController();
+
+  String _ago(DateTime d) {
+    final diff = DateTime.now().difference(d).inDays;
+    if (diff <= 0) return '今日';
+    if (diff == 1) return '昨日';
+    if (diff < 30) return '$diff日前';
+    if (diff < 365) return '${diff ~/ 30}か月前';
+    return '${d.year}年${d.month}月';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _filter.text.trim().replaceFirst('#', '');
+    var list = widget.tags.where((t) => q.isEmpty || t.tag.toLowerCase().contains(q.toLowerCase())).toList();
+    final notInDraft = list.where((t) => !widget.inDraft.contains(t.tag)).toList();
+    final already = list.where((t) => widget.inDraft.contains(t.tag)).toList();
+    list = [...notInDraft, ...already];
+    final exact = widget.tags.any((t) => t.tag == q);
+    final maxH = MediaQuery.of(context).size.height * 0.7;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                controller: _filter,
+                autofocus: false,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.tag, color: AppTheme.tagColor),
+                  hintText: 'タグを検索、または新しいタグ名を入力',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF5F5F5),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                ),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (v) {
+                  final t = v.trim().replaceFirst('#', '');
+                  Navigator.pop(context, t.isEmpty ? '' : t);
+                },
+              ),
+            ),
+            if (q.isNotEmpty && !exact)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.add, color: AppTheme.tagColor),
+                title: Text('#$q を新しく追加', style: const TextStyle(color: AppTheme.tagColor, fontWeight: FontWeight.w600)),
+                onTap: () => Navigator.pop(context, q),
+              ),
+            if (q.isEmpty)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.edit_outlined, color: Colors.grey),
+                title: const Text('# だけ挿入して自分で入力', style: TextStyle(color: Colors.grey)),
+                onTap: () => Navigator.pop(context, ''),
+              ),
+            const Divider(),
+            Flexible(
+              child: list.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('タグはまだありません', style: TextStyle(color: Colors.grey)),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      itemBuilder: (_, i) {
+                        final t = list[i];
+                        final used = widget.inDraft.contains(t.tag);
+                        return ListTile(
+                          dense: true,
+                          leading: Icon(Icons.tag, color: used ? Colors.grey : AppTheme.tagColor),
+                          title: Text(t.tag,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, color: used ? Colors.grey : const Color(0xFF333333))),
+                          subtitle: Text('${_ago(t.lastUsed)} ・ ${t.count}件${used ? ' ・ 入力済み' : ''}',
+                              style: const TextStyle(fontSize: 12)),
+                          onTap: () => Navigator.pop(context, t.tag),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
