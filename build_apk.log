@@ -48,7 +48,7 @@ Got dependencies!
 44 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Running Gradle task 'assembleRelease'...                        
-Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 6200 bytes (99.6% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 6268 bytes (99.6% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
 Caught exception: Already watching path: /home/user/flutter_app/android
-Running Gradle task 'assembleRelease'...                           89.5s
-✓ Built build/app/outputs/flutter-apk/app-release.apk (60.1MB)
+Running Gradle task 'assembleRelease'...                           91.1s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (60.3MB)
