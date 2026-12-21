@@ -40,7 +40,10 @@ class _EditorScreenState extends State<EditorScreen> {
     _title = TextEditingController(text: _draft.title);
     _body = TextEditingController(text: _draft.body);
     _title.addListener(() => _dirty = true);
-    _body.addListener(() => _dirty = true);
+    _body.addListener(() {
+      _dirty = true;
+      if (_draft.images.isNotEmpty && mounted) setState(() {});
+    });
   }
 
   @override
@@ -72,6 +75,7 @@ class _EditorScreenState extends State<EditorScreen> {
           ? await _picker.pickMultiImage(imageQuality: 85, maxWidth: 1600)
           : [await _picker.pickImage(source: src, imageQuality: 85, maxWidth: 1600)].whereType<XFile>().toList();
       if (files.isEmpty) return;
+      final names = <String>[];
       for (final f in files) {
         final Uint8List bytes = await f.readAsBytes();
         final ext = f.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
@@ -79,11 +83,91 @@ class _EditorScreenState extends State<EditorScreen> {
         await ImageStore.instance.write(name, bytes);
         _draft.images.add(name);
         _newImages.add(name);
+        names.add(name);
       }
+      // place the photos inline at the cursor position
+      _insertBlock(names.map(DiaryEntry.imgTag).join('\n'));
       setState(() => _dirty = true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('写真を追加できませんでした: $e')));
     }
+  }
+
+  /// Insert [block] on its own line(s) at the cursor.
+  void _insertBlock(String block) {
+    final text = _body.text;
+    final sel = _body.selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final before = text.substring(0, start);
+    final after = text.substring(end);
+    final prefix = before.isEmpty || before.endsWith('\n') ? '' : '\n';
+    final suffix = after.startsWith('\n') ? '' : '\n';
+    final ins = '$prefix$block$suffix';
+    _body.text = before + ins + after;
+    _body.selection = TextSelection.collapsed(offset: before.length + ins.length);
+    _bodyFocus.requestFocus();
+  }
+
+  void _removeInline(String name) {
+    final tag = DiaryEntry.imgTag(name);
+    var t = _body.text;
+    t = t.replaceAll('$tag\n', '').replaceAll('\n$tag', '').replaceAll(tag, '');
+    _body.text = t;
+    _body.selection = TextSelection.collapsed(offset: t.length);
+  }
+
+  Future<void> _thumbMenu(String n) async {
+    final inline = _draft.inlineImagesIn(_body.text).contains(n);
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: EntryImage(n, height: 140, fit: BoxFit.contain),
+          ),
+          ListTile(
+            leading: const Icon(Icons.vertical_align_center),
+            title: Text(inline ? 'カーソル位置へ移動' : 'カーソル位置に挿入'),
+            onTap: () => Navigator.pop(ctx, 'insert'),
+          ),
+          if (inline)
+            ListTile(
+              leading: const Icon(Icons.vertical_align_bottom),
+              title: const Text('本文中から外す（末尾に表示）'),
+              onTap: () => Navigator.pop(ctx, 'detach'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: Colors.red),
+            title: const Text('この写真を削除', style: TextStyle(color: Colors.red)),
+            onTap: () => Navigator.pop(ctx, 'delete'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || v == null) return;
+    setState(() {
+      if (v == 'insert') {
+        final sel = _body.selection;
+        final cursor = sel.isValid ? sel.start : _body.text.length;
+        // remove old placeholder first, keeping the cursor as stable as possible
+        final tag = DiaryEntry.imgTag(n);
+        final before = _body.text.substring(0, cursor);
+        final removedBefore = tag.allMatches(before).length * (tag.length + 1);
+        _removeInline(n);
+        final newCursor = (cursor - removedBefore).clamp(0, _body.text.length);
+        _body.selection = TextSelection.collapsed(offset: newCursor);
+        _insertBlock(tag);
+      } else if (v == 'detach') {
+        _removeInline(n);
+      } else if (v == 'delete') {
+        _removeInline(n);
+        _draft.images.remove(n);
+      }
+      _dirty = true;
+    });
   }
 
   void _insertText(String insert) {
@@ -129,7 +213,15 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _save() async {
     if (_saving) return;
     _draft.title = _title.text.trim();
-    _draft.body = _body.text.trimRight();
+    // drop placeholders for images that are not attached anymore
+    var body = _body.text;
+    for (final n in _draft.inlineImagesIn(body)) {
+      if (!_draft.images.contains(n)) {
+        final tag = DiaryEntry.imgTag(n);
+        body = body.replaceAll('$tag\n', '').replaceAll(tag, '');
+      }
+    }
+    _draft.body = body.trimRight();
     if (_draft.title.isEmpty && _draft.body.trim().isEmpty && _draft.images.isEmpty) {
       Navigator.of(context).pop();
       return;
@@ -242,7 +334,7 @@ class _EditorScreenState extends State<EditorScreen> {
                         minLines: 10,
                         keyboardType: TextInputType.multiline,
                         style: const TextStyle(fontSize: 16, height: 1.7, color: Color(0xFF333333)),
-                        decoration: const InputDecoration(hintText: '今日はどんな一日でしたか？\n#タグ を書くと後で探しやすくなります', isDense: true),
+                        decoration: const InputDecoration(hintText: '今日はどんな一日でしたか？\n#タグ を書くと後で探しやすくなります\n写真は [img:…] の位置に表示されます', isDense: true),
                       ),
                       if (_draft.images.isNotEmpty) ...[
                         const SizedBox(height: 12),
@@ -251,24 +343,27 @@ class _EditorScreenState extends State<EditorScreen> {
                           runSpacing: 8,
                           children: [
                             for (final n in _draft.images)
-                              Stack(children: [
-                                EntryImage(n, width: 100, height: 100, borderRadius: BorderRadius.circular(8)),
-                                Positioned(
-                                  right: 2,
-                                  top: 2,
-                                  child: GestureDetector(
-                                    onTap: () => setState(() {
-                                      _draft.images.remove(n);
-                                      _dirty = true;
-                                    }),
+                              GestureDetector(
+                                onTap: () => _thumbMenu(n),
+                                child: Stack(children: [
+                                  EntryImage(n, width: 100, height: 100, borderRadius: BorderRadius.circular(8)),
+                                  Positioned(
+                                    left: 4,
+                                    bottom: 4,
                                     child: Container(
-                                      decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                                      padding: const EdgeInsets.all(3),
-                                      child: const Icon(Icons.close, size: 14, color: Colors.white),
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: _draft.inlineImagesIn(_body.text).contains(n) ? AppTheme.tagColor.withValues(alpha: 0.85) : Colors.black45,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        _draft.inlineImagesIn(_body.text).contains(n) ? '本文中' : '末尾',
+                                        style: const TextStyle(color: Colors.white, fontSize: 10),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ]),
+                                ]),
+                              ),
                           ],
                         ),
                       ],

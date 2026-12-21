@@ -27,6 +27,43 @@ class DiaryEntry {
 
   static final RegExp tagRegExp = RegExp(r'#([^\s#　]+)');
 
+  /// Inline image placeholder: `[img:filename.jpg]` on its own line in [body].
+  static final RegExp imgRegExp = RegExp(r'\[img:([^\]\s]+)\]');
+
+  static String imgTag(String name) => '[img:$name]';
+
+  /// Body with all inline image placeholders removed (for previews, search, export).
+  String get bodyWithoutImages =>
+      body.replaceAll(imgRegExp, '').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+
+  /// Image names referenced inline in body, in order.
+  List<String> get inlineImages => imgRegExp.allMatches(body).map((m) => m.group(1)!).toList();
+
+  /// Inline image names referenced in an arbitrary [text] (editor draft).
+  Set<String> inlineImagesIn(String text) => imgRegExp.allMatches(text).map((m) => m.group(1)!).toSet();
+
+  /// Images attached but not placed inline (shown after the text).
+  List<String> get trailingImages {
+    final inline = inlineImages.toSet();
+    return images.where((n) => !inline.contains(n)).toList();
+  }
+
+  /// Split body into alternating text / image segments for rendering.
+  /// Each item is either (text: String, image: null) or (text: null, image: name).
+  List<({String? text, String? image})> get segments {
+    final out = <({String? text, String? image})>[];
+    var last = 0;
+    for (final m in imgRegExp.allMatches(body)) {
+      final t = body.substring(last, m.start);
+      if (t.trim().isNotEmpty) out.add((text: t.trim(), image: null));
+      if (images.contains(m.group(1))) out.add((text: null, image: m.group(1)));
+      last = m.end;
+    }
+    final t = body.substring(last);
+    if (t.trim().isNotEmpty) out.add((text: t.trim(), image: null));
+    return out;
+  }
+
   List<String> get tags {
     final set = <String>{};
     for (final m in tagRegExp.allMatches('$title\n$body')) {
@@ -40,7 +77,7 @@ class DiaryEntry {
     final firstLine = body
         .split('\n')
         .map((l) => l.trim())
-        .firstWhere((l) => l.isNotEmpty && !l.startsWith('#'), orElse: () => '');
+        .firstWhere((l) => l.isNotEmpty && !l.startsWith('#') && !imgRegExp.hasMatch(l), orElse: () => '');
     return firstLine.isEmpty ? '(無題)' : firstLine;
   }
 

@@ -132,7 +132,7 @@ class ImportService {
       final d = e.dateTime;
       sb.writeln('${d.year}年${d.month}月${d.day}日(${wd[d.weekday - 1]}) ${d.hour} : ${d.minute.toString().padLeft(2, '0')}');
       sb.writeln(e.title);
-      sb.writeln(e.body);
+      sb.writeln(e.bodyWithoutImages);
       sb.writeln();
       sb.writeln();
     }

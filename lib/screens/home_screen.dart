@@ -177,7 +177,7 @@ class EntryTile extends StatelessWidget {
             ? AppTheme.sunday
             : const Color(0xFF333333);
     final time = '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    final preview = entry.body
+    final preview = entry.bodyWithoutImages
         .split('\n')
         .map((l) => l.trim())
         .where((l) => l.isNotEmpty && !l.startsWith('#'))

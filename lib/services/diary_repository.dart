@@ -124,7 +124,7 @@ class DiaryRepository extends ChangeNotifier {
       if (favoritesOnly && !e.favorite) return false;
       if (tag != null && !e.tags.contains(tag)) return false;
       if (q.isEmpty) return true;
-      return e.title.toLowerCase().contains(q) || e.body.toLowerCase().contains(q);
+      return e.title.toLowerCase().contains(q) || e.bodyWithoutImages.toLowerCase().contains(q);
     }).toList();
   }
 }

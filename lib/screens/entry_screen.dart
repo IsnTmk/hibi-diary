@@ -92,17 +92,32 @@ class EntryScreen extends StatelessWidget {
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF222222), height: 1.4),
                   ),
                 ),
-              TagText(e.body, onTagTap: openTag),
-              if (e.images.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                for (var i = 0; i < e.images.length; i++)
+              for (final seg in e.segments)
+                if (seg.text != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TagText(seg.text!, onTagTap: openTag),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: GestureDetector(
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => PhotoViewer(images: e.images, initialIndex: e.images.indexOf(seg.image!)),
+                      )),
+                      child: EntryImage(seg.image!, fit: BoxFit.fitWidth, borderRadius: BorderRadius.circular(6)),
+                    ),
+                  ),
+              if (e.trailingImages.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                for (final n in e.trailingImages)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: GestureDetector(
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => PhotoViewer(images: e.images, initialIndex: i),
+                        builder: (_) => PhotoViewer(images: e.images, initialIndex: e.images.indexOf(n)),
                       )),
-                      child: EntryImage(e.images[i], fit: BoxFit.fitWidth, borderRadius: BorderRadius.circular(6)),
+                      child: EntryImage(n, fit: BoxFit.fitWidth, borderRadius: BorderRadius.circular(6)),
                     ),
                   ),
               ],
@@ -135,7 +150,7 @@ class EntryScreen extends StatelessWidget {
                 tooltip: '共有',
                 icon: const Icon(Icons.share_outlined),
                 onPressed: () {
-                  final text = '$dateStr $timeStr\n${e.title}\n${e.body}';
+                  final text = '$dateStr $timeStr\n${e.title}\n${e.bodyWithoutImages}';
                   SharePlus.instance.share(ShareParams(text: text));
                 },
               ),
