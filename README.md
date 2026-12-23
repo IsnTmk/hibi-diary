@@ -1,16 +1,50 @@
-# hibi_diary
+# 日々の記録帳
 
-A new Flutter project.
+広告なし・個人用の Android 日記アプリ。
+テキストと写真で日記を書き、`#タグ` で整理し、保存のたびに自分の Google ドライブへ自動バックアップします。
 
-## Getting Started
+旧アプリ「日常 - MY日記帳」からの移行を目的に作りました。
 
-This project is a starting point for a Flutter application.
+## 主な機能
 
-A few resources to get you started if this is your first Flutter project:
+| 機能 | 内容 |
+|---|---|
+| 日記の記録 | タイトル・本文・日時・写真(複数)・お気に入り |
+| 写真のインライン配置 | 本文中の `[img:ファイル名]` の位置に写真を表示。編集画面でカーソル位置に挿入/移動できます |
+| タグ | 本文の `#タグ` を自動抽出。#ボタンで最近使った順の候補から選択 |
+| 一覧 | 「日常」風のタイムライン(日付・曜日・サムネイル)、タグ別一覧、写真グリッド |
+| 検索 | 全文検索、タグ絞り込み、お気に入りのみ |
+| Google ドライブ バックアップ | 保存するたびに `マイドライブ/日々の記録帳/entries.json` と `images/` へ自動同期。写真は差分のみアップロード |
+| 復元 | 別端末で Google ログイン → 「ドライブから復元」で全件・全写真を復元 |
+| インポート / エクスポート | 移行パック(zip)の取り込み、zip / テキスト形式でのエクスポート |
+| プライバシー | データは端末と自分の Google ドライブにのみ保存。開発者のサーバーは存在しません |
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## インストール
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+👉 **[INSTALL.md](INSTALL.md)** を参照してください(APK のインストール、Google ドライブ連携の設定、端末移行の手順)。
+
+最新の APK は [Releases](https://github.com/IsnTmk/hibi-diary/releases) からダウンロードできます。
+
+## 技術スタック
+
+- Flutter 3.35 / Dart 3.9
+- ローカル保存: Hive(日記) + アプリ内ストレージ(写真)
+- Google ドライブ: `google_sign_in` + `googleapis`(スコープは `drive.file` のみ)
+- 状態管理: Provider
+
+## 旧アプリからのデータ移行について
+
+「日常」のテキストエクスポートと PDF エクスポートから、Python(PyMuPDF + RapidOCR)で日時ヘッダを OCR し、テキストと写真を紐づけて移行パック(`entries.json` + `images/`)を生成しました。移行スクリプトは別リポジトリ扱いとし、本リポジトリには含めていません。
+
+## ビルド
+
+```bash
+flutter pub get
+flutter build apk --release
+```
+
+リリース署名には `android/key.properties` と keystore が必要です(リポジトリには含まれません)。
+
+## ライセンス
+
+MIT
